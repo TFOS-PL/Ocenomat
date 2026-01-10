@@ -1,11 +1,229 @@
 <!DOCTYPE html>
 <html lang="pl">
 <head>
-    <meta charset="UTF-8">
-    <title>Oceny KF</title>
+<meta charset="UTF-8">
+<title>Mini Geometry Dash</title>
+<style>
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: #222;
+  }
+  #game {
+    position: relative;
+    width: 800px;
+    height: 400px;
+    margin: 50px auto;
+    background: #333;
+    border: 2px solid #fff;
+    overflow: hidden;
+  }
+  #player {
+    position: absolute;
+    width: 50px;
+    height: 50px;
+    background: #0f0;
+    bottom: 0;
+    left: 50px;
+  }
+  .obstacle {
+    position: absolute;
+    width: 50px;
+    height: 50px;
+    background: #f00;
+    bottom: 0;
+    right: 0;
+  }
+</style>
 </head>
 <body>
-    <h1>SŁOÑCE: 6</h1>
-    <p>NASTEPNA LEKCJA:</p>
+<div id="game">
+  <div id="player"></div>
+</div>
+
+<script>
+const player = document.getElementById('player');
+const game = document.getElementById('game');
+
+let playerY = 0;
+let velocityY = 0;
+let gravity = 0.8;
+let isJumping = false;
+let obstacles = [];
+
+// Skok
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space' && !isJumping) {
+    velocityY = -15;
+    isJumping = true;
+  }
+});
+
+// Tworzenie przeszkód
+function createObstacle() {
+  const obs = document.createElement('div');
+  obs.classList.add('obstacle');
+  obs.style.right = '0px';
+  game.appendChild(obs);
+  obstacles.push(obs);
+}
+
+// Aktualizacja gry
+function update() {
+  // Grawitacja i ruch gracza
+  velocityY += gravity;
+  playerY += velocityY;
+  if (playerY > 0) {
+    playerY = 0;
+    velocityY = 0;
+    isJumping = false;
+  }
+  player.style.bottom = playerY + 'px';
+  
+  // Ruch przeszkód
+  obstacles.forEach((obs, index) => {
+    let right = parseInt(obs.style.right);
+    right += 5; // prędkość przeszkody
+    obs.style.right = right + 'px';
+    
+    // Kolizja
+    if (
+      right > (game.offsetWidth - 50 - player.offsetLeft) &&
+      right < (game.offsetWidth - player.offsetLeft) &&
+      playerY < 50
+    ) {
+      alert('Koniec gry!');
+      location.reload();
+    }
+    
+    // Usuwanie przeszkód po wyjściu
+    if (right > game.offsetWidth + 50) {
+      obs.remove();
+      obstacles.splice(index, 1);
+    }
+  });
+  
+  requestAnimationFrame(update);
+}
+
+// Tworzenie przeszkód co 2 sekundy
+setInterval(createObstacle, 2000);
+
+update();
+</script>
+</body>
+</html><!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<title>Mini Geometry Dash</title>
+<style>
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: #222;
+  }
+  #game {
+    position: relative;
+    width: 800px;
+    height: 400px;
+    margin: 50px auto;
+    background: #333;
+    border: 2px solid #fff;
+    overflow: hidden;
+  }
+  #player {
+    position: absolute;
+    width: 50px;
+    height: 50px;
+    background: #0f0;
+    bottom: 0;
+    left: 50px;
+  }
+  .obstacle {
+    position: absolute;
+    width: 50px;
+    height: 50px;
+    background: #f00;
+    bottom: 0;
+    right: 0;
+  }
+</style>
+</head>
+<body>
+<div id="game">
+  <div id="player"></div>
+</div>
+
+<script>
+const player = document.getElementById('player');
+const game = document.getElementById('game');
+
+let playerY = 0;
+let velocityY = 0;
+let gravity = 0.8;
+let isJumping = false;
+let obstacles = [];
+
+// Skok
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space' && !isJumping) {
+    velocityY = -15;
+    isJumping = true;
+  }
+});
+
+// Tworzenie przeszkód
+function createObstacle() {
+  const obs = document.createElement('div');
+  obs.classList.add('obstacle');
+  obs.style.right = '0px';
+  game.appendChild(obs);
+  obstacles.push(obs);
+}
+
+// Aktualizacja gry
+function update() {
+  // Grawitacja i ruch gracza
+  velocityY += gravity;
+  playerY += velocityY;
+  if (playerY > 0) {
+    playerY = 0;
+    velocityY = 0;
+    isJumping = false;
+  }
+  player.style.bottom = playerY + 'px';
+  
+  // Ruch przeszkód
+  obstacles.forEach((obs, index) => {
+    let right = parseInt(obs.style.right);
+    right += 5; // prędkość przeszkody
+    obs.style.right = right + 'px';
+    
+    // Kolizja
+    if (
+      right > (game.offsetWidth - 50 - player.offsetLeft) &&
+      right < (game.offsetWidth - player.offsetLeft) &&
+      playerY < 50
+    ) {
+      alert('Koniec gry!');
+      location.reload();
+    }
+    
+    // Usuwanie przeszkód po wyjściu
+    if (right > game.offsetWidth + 50) {
+      obs.remove();
+      obstacles.splice(index, 1);
+    }
+  });
+  
+  requestAnimationFrame(update);
+}
+
+// Tworzenie przeszkód co 2 sekundy
+setInterval(createObstacle, 2000);
+
+update();
+</script>
 </body>
 </html>
