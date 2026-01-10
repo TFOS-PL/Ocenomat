@@ -1,1 +1,594 @@
 
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Geometry Dash - Klon</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@700&display=swap');
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #1a1a1a;
+            overflow: hidden;
+            font-family: 'Orbitron', sans-serif;
+            touch-action: none; /* Zapobiega zoomowaniu na mobile */
+        }
+
+        #gameContainer {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        canvas {
+            display: block;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+
+        #uiLayer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+
+        .title {
+            font-size: 60px;
+            color: #fff;
+            text-shadow: 0 0 10px #0ff, 0 0 20px #0ff;
+            margin-bottom: 20px;
+            display: none;
+        }
+
+        .score {
+            position: absolute;
+            top: 20px;
+            font-size: 30px;
+            color: white;
+            text-shadow: 2px 2px 0 #000;
+        }
+
+        #startScreen, #gameOverScreen {
+            background: rgba(0, 0, 0, 0.7);
+            padding: 40px;
+            border-radius: 10px;
+            border: 2px solid #0ff;
+            box-shadow: 0 0 15px #0ff;
+            pointer-events: auto;
+            backdrop-filter: blur(5px);
+        }
+
+        #gameOverScreen {
+            display: none;
+            border-color: #ff3333;
+            box-shadow: 0 0 15px #ff3333;
+        }
+
+        h1 {
+            color: white;
+            margin: 0 0 20px 0;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        p {
+            color: #ccc;
+            margin-bottom: 20px;
+        }
+
+        button {
+            background: linear-gradient(45deg, #00ffff, #0088ff);
+            border: none;
+            padding: 15px 30px;
+            font-size: 20px;
+            color: white;
+            font-family: 'Orbitron', sans-serif;
+            cursor: pointer;
+            border-radius: 5px;
+            transition: transform 0.1s, box-shadow 0.1s;
+            text-transform: uppercase;
+        }
+
+        button:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 15px #00ffff;
+        }
+
+        button:active {
+            transform: scale(0.95);
+        }
+
+        button.retry {
+            background: linear-gradient(45deg, #ff3333, #ff8800);
+        }
+
+        button.retry:hover {
+            box-shadow: 0 0 15px #ff3333;
+        }
+
+        /* Ukrycie instrukcji na bardzo małych ekranach */
+        @media (max-height: 400px) {
+            .title { display: none; }
+            h1 { font-size: 20px; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="gameContainer">
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="uiLayer">
+        <div class="score" id="scoreDisplay">WYNIK: 0</div>
+
+        <div id="startScreen">
+            <h1 style="text-shadow: 0 0 10px #0ff;">Geometry Dash</h1>
+            <p>Kliknij, Spacja lub Strzałka w górę aby skoczyć</p>
+            <button id="startBtn">START</button>
+        </div>
+
+        <div id="gameOverScreen">
+            <h1 style="text-shadow: 0 0 10px #ff3333;">Koniec Gry</h1>
+            <p>Twój wynik: <span id="finalScore">0</span></p>
+            <button id="retryBtn" class="retry">Zagraj Ponownie</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Konfiguracja gry
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    // Ekrany UI
+    const startScreen = document.getElementById('startScreen');
+    const gameOverScreen = document.getElementById('gameOverScreen');
+    const scoreDisplay = document.getElementById('scoreDisplay');
+    const finalScoreDisplay = document.getElementById('finalScore');
+    const startBtn = document.getElementById('startBtn');
+    const retryBtn = document.getElementById('retryBtn');
+
+    // Zmienne stanu gry
+    let isPlaying = false;
+    let frameCount = 0;
+    let score = 0;
+    let gameSpeed = 6;
+    let animationId;
+    
+    // Fizyka
+    const GRAVITY = 0.6;
+    const JUMP_FORCE = -10.5;
+    const GROUND_HEIGHT = 100;
+    
+    // Kolory tła (zmieniające się)
+    let hue = 0;
+
+    // Obiekt Gracza
+    const player = {
+        x: 100,
+        y: 0,
+        width: 40,
+        height: 40,
+        dy: 0,
+        jumpCount: 0,
+        rotation: 0,
+        isGrounded: true,
+        color: '#ffff00',
+        trail: [] // Tablica do efektu śladu
+    };
+
+    // Tablice obiektów
+    let obstacles = [];
+    let particles = [];
+    let floorParticles = [];
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        player.y = canvas.height - GROUND_HEIGHT - player.height;
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+
+    // Klasa cząsteczek (eksplozja/ślad)
+    class Particle {
+        constructor(x, y, color, speed, size, life) {
+            this.x = x;
+            this.y = y;
+            this.color = color;
+            this.size = size;
+            this.vx = (Math.random() - 0.5) * speed;
+            this.vy = (Math.random() - 0.5) * speed;
+            this.life = life;
+            this.maxLife = life;
+        }
+
+        update() {
+            this.x += this.vx;
+            this.y += this.vy;
+            this.life--;
+            this.size *= 0.95; // Zmniejszanie
+        }
+
+        draw() {
+            ctx.fillStyle = this.color;
+            ctx.globalAlpha = this.life / this.maxLife;
+            ctx.fillRect(this.x, this.y, this.size, this.size);
+            ctx.globalAlpha = 1;
+        }
+    }
+
+    function createExplosion(x, y, color) {
+        for (let i = 0; i < 30; i++) {
+            particles.push(new Particle(x, y, color, 10, Math.random() * 8 + 2, 40));
+        }
+    }
+
+    function resetGame() {
+        player.y = canvas.height - GROUND_HEIGHT - player.height;
+        player.dy = 0;
+        player.rotation = 0;
+        player.trail = [];
+        obstacles = [];
+        particles = [];
+        score = 0;
+        gameSpeed = 6;
+        hue = 0;
+        frameCount = 0;
+        scoreDisplay.innerText = "WYNIK: 0";
+        isPlaying = true;
+        
+        startScreen.style.display = 'none';
+        gameOverScreen.style.display = 'none';
+        
+        animate();
+    }
+
+    function gameOver() {
+        isPlaying = false;
+        createExplosion(player.x + player.width/2, player.y + player.height/2, player.color);
+        cancelAnimationFrame(animationId);
+        
+        // Rysujemy ostatnią klatkę aby pokazać eksplozję przez chwilę
+        draw(); 
+        // Kontynuuj animację cząsteczek przez chwilę po śmierci
+        let deathAnimFrames = 0;
+        function deathLoop() {
+            if(deathAnimFrames < 60) {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                drawBackground();
+                drawFloor();
+                drawObstacles();
+                updateParticles();
+                drawParticles();
+                deathAnimFrames++;
+                requestAnimationFrame(deathLoop);
+            } else {
+                finalScoreDisplay.innerText = Math.floor(score);
+                gameOverScreen.style.display = 'block';
+            }
+        }
+        deathLoop();
+    }
+
+    function jump() {
+        if (player.isGrounded) {
+            player.dy = JUMP_FORCE;
+            player.isGrounded = false;
+            // Cząsteczki przy skoku
+            for(let i=0; i<5; i++) {
+                particles.push(new Particle(player.x + player.width/2, player.y + player.height, '#fff', 5, 4, 20));
+            }
+        }
+    }
+
+    // Sterowanie
+    window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' || e.code === 'ArrowUp') {
+            if (isPlaying) jump();
+            else if (startScreen.style.display !== 'none') resetGame();
+            else if (gameOverScreen.style.display !== 'none') resetGame();
+        }
+    });
+
+    window.addEventListener('touchstart', (e) => {
+        e.preventDefault(); // Zapobieganie podwójnemu odpalaniu na mobile
+        if (isPlaying) jump();
+    }, {passive: false});
+
+    window.addEventListener('mousedown', (e) => {
+        if (isPlaying) jump();
+    });
+
+    startBtn.addEventListener('click', resetGame);
+    retryBtn.addEventListener('click', resetGame);
+
+    // Generowanie przeszkód
+    function spawnObstacle() {
+        const type = Math.random() > 0.5 ? 'spike' : 'block';
+        let obstacle = {
+            x: canvas.width,
+            y: canvas.height - GROUND_HEIGHT,
+            w: 40,
+            h: 40,
+            type: type,
+            passed: false
+        };
+
+        if (type === 'spike') {
+            obstacle.w = 30;
+            obstacle.h = 30;
+            obstacle.y = canvas.height - GROUND_HEIGHT - 30;
+        } else {
+            // Czasami bloki są wyżej
+            if (Math.random() > 0.7) {
+                obstacle.y -= 50; 
+            } else {
+                obstacle.y -= 40;
+            }
+        }
+        
+        obstacles.push(obstacle);
+    }
+
+    function update() {
+        if (!isPlaying) return;
+
+        frameCount++;
+        hue = (hue + 0.1) % 360;
+        
+        // Zwiększanie prędkości
+        if (frameCount % 600 === 0) gameSpeed += 0.5;
+
+        // Fizyka Gracza
+        player.dy += GRAVITY;
+        player.y += player.dy;
+
+        // Podłoga
+        if (player.y + player.height > canvas.height - GROUND_HEIGHT) {
+            player.y = canvas.height - GROUND_HEIGHT - player.height;
+            player.dy = 0;
+            player.isGrounded = true;
+            
+            // Wyrównaj rotację do 90 stopni przy lądowaniu
+            const nearest90 = Math.round(player.rotation / (Math.PI / 2)) * (Math.PI / 2);
+            player.rotation = nearest90;
+        } else {
+            // Rotacja w powietrzu
+            player.rotation += 0.1;
+        }
+
+        // Efekt śladu (Trail)
+        if (frameCount % 3 === 0) {
+            player.trail.push({x: player.x, y: player.y, rotation: player.rotation, alpha: 0.5});
+        }
+        // Usuwanie starych śladów
+        if (player.trail.length > 5) player.trail.shift();
+
+        // Generowanie przeszkód
+        if (frameCount % Math.floor(1000 / (gameSpeed * 1.5)) === 0) {
+            spawnObstacle();
+        }
+
+        // Aktualizacja przeszkód
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+            let obs = obstacles[i];
+            obs.x -= gameSpeed;
+
+            // Kolizja
+            if (
+                player.x < obs.x + obs.w &&
+                player.x + player.width > obs.x &&
+                player.y < obs.y + obs.h &&
+                player.y + player.height > obs.y
+            ) {
+                // Prosta kolizja AABB - Game Over
+                // Opcjonalnie: lądowanie na blokach (dla uproszczenia tutaj każde dotknięcie to śmierć, jak w trybie kolców, 
+                // chyba że uderzymy idealnie z góry, ale dla klona w jednym pliku lepiej zrobić "hard mode" - dotyk = śmierć)
+                
+                // Mały margines błędu dla "uczciwości"
+                const hitBoxMargin = 5;
+                if (
+                    player.x + hitBoxMargin < obs.x + obs.w - hitBoxMargin &&
+                    player.x + player.width - hitBoxMargin > obs.x + hitBoxMargin &&
+                    player.y + hitBoxMargin < obs.y + obs.h - hitBoxMargin &&
+                    player.y + player.height - hitBoxMargin > obs.y + hitBoxMargin
+                ) {
+                    gameOver();
+                }
+            }
+
+            // Punktacja
+            if (!obs.passed && player.x > obs.x + obs.w) {
+                score++;
+                obs.passed = true;
+                scoreDisplay.innerText = "WYNIK: " + score;
+            }
+
+            // Usuwanie poza ekranem
+            if (obs.x + obs.w < 0) {
+                obstacles.splice(i, 1);
+            }
+        }
+
+        updateParticles();
+    }
+
+    function updateParticles() {
+        for (let i = particles.length - 1; i >= 0; i--) {
+            particles[i].update();
+            if (particles[i].life <= 0) particles.splice(i, 1);
+        }
+    }
+
+    function drawBackground() {
+        // Neonowe tło
+        const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+        gradient.addColorStop(0, `hsl(${hue}, 60%, 10%)`);
+        gradient.addColorStop(1, `hsl(${hue + 40}, 60%, 20%)`);
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Grid w tle (efekt paralaksy)
+        ctx.strokeStyle = `rgba(255, 255, 255, 0.05)`;
+        ctx.lineWidth = 1;
+        const gridSize = 50;
+        const offsetX = (frameCount * gameSpeed * 0.5) % gridSize;
+        
+        ctx.beginPath();
+        // Pionowe linie
+        for (let x = -offsetX; x < canvas.width; x += gridSize) {
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, canvas.height);
+        }
+        // Poziome linie
+        for (let y = 0; y < canvas.height; y += gridSize) {
+            ctx.moveTo(0, y);
+            ctx.lineTo(canvas.width, y);
+        }
+        ctx.stroke();
+    }
+
+    function drawFloor() {
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, canvas.height - GROUND_HEIGHT, canvas.width, GROUND_HEIGHT);
+        
+        // Linia neonowa na górze podłogi
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = `hsl(${hue}, 100%, 50%)`;
+        ctx.fillStyle = `hsl(${hue}, 100%, 50%)`;
+        ctx.fillRect(0, canvas.height - GROUND_HEIGHT, canvas.width, 4);
+        ctx.shadowBlur = 0;
+    }
+
+    function drawPlayer() {
+        // Rysowanie śladu (ghost effect)
+        player.trail.forEach(t => {
+            ctx.save();
+            ctx.translate(t.x + player.width/2, t.y + player.height/2);
+            ctx.rotate(t.rotation);
+            ctx.fillStyle = `rgba(255, 255, 0, ${t.alpha})`;
+            ctx.fillRect(-player.width/2, -player.height/2, player.width, player.height);
+            t.alpha -= 0.05; // Zanikanie
+            ctx.restore();
+        });
+
+        // Rysowanie gracza
+        ctx.save();
+        ctx.translate(player.x + player.width/2, player.y + player.height/2);
+        ctx.rotate(player.rotation);
+        
+        // Glow gracza
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = player.color;
+        
+        // Główny kształt
+        ctx.fillStyle = player.color; // Żółty
+        ctx.fillRect(-player.width/2, -player.height/2, player.width, player.height);
+        
+        // Obramowanie wewnątrz
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#000';
+        ctx.strokeRect(-player.width/2, -player.height/2, player.width, player.height);
+        
+        // Oczy / Twarz (styl GD)
+        ctx.fillStyle = '#000';
+        ctx.fillRect(2, -8, 8, 8); // Prawe oko (obrócone)
+        ctx.fillRect(2, 8, 8, -8); // Lewe oko
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-10, 5);
+        ctx.lineTo(-10, -5);
+        ctx.stroke();
+        
+        ctx.restore();
+        ctx.shadowBlur = 0;
+    }
+
+    function drawObstacles() {
+        obstacles.forEach(obs => {
+            ctx.shadowBlur = 10;
+            if (obs.type === 'spike') {
+                ctx.fillStyle = '#000';
+                ctx.shadowColor = '#fff';
+                ctx.strokeStyle = '#fff';
+                
+                ctx.beginPath();
+                ctx.moveTo(obs.x, obs.y + obs.h); // Lewy dół
+                ctx.lineTo(obs.x + obs.w / 2, obs.y); // Środek góra
+                ctx.lineTo(obs.x + obs.w, obs.y + obs.h); // Prawy dół
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                // Wnętrze kolca
+                ctx.fillStyle = '#ff0000';
+                ctx.beginPath();
+                ctx.moveTo(obs.x + 5, obs.y + obs.h - 2); 
+                ctx.lineTo(obs.x + obs.w / 2, obs.y + 10); 
+                ctx.lineTo(obs.x + obs.w - 5, obs.y + obs.h - 2); 
+                ctx.fill();
+
+            } else {
+                // Blok
+                ctx.fillStyle = '#000';
+                ctx.strokeStyle = `hsl(${hue + 180}, 100%, 50%)`; // Komplementarny kolor
+                ctx.shadowColor = ctx.strokeStyle;
+                ctx.lineWidth = 2;
+                
+                ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+                ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+                
+                // Detal w środku bloku
+                ctx.globalAlpha = 0.3;
+                ctx.fillStyle = ctx.strokeStyle;
+                ctx.fillRect(obs.x + 5, obs.y + 5, obs.w - 10, obs.h - 10);
+                ctx.globalAlpha = 1;
+            }
+            ctx.shadowBlur = 0;
+        });
+    }
+
+    function drawParticles() {
+        particles.forEach(p => p.draw());
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        drawBackground();
+        drawFloor();
+        drawParticles(); // Cząsteczki pod graczem
+        drawPlayer();
+        drawObstacles();
+    }
+
+    function animate() {
+        if (!isPlaying) return;
+        update();
+        draw();
+        animationId = requestAnimationFrame(animate);
+    }
+
+    // Pierwsze rysowanie (tło)
+    drawBackground();
+    drawFloor();
+
+</script>
+</body>
+</html>
+
